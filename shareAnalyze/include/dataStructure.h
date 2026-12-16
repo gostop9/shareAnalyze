@@ -431,9 +431,13 @@ struct PROPERTY_t
 	float zuoRiZongJinE;
 	float preZuoShou;
 
-	float pre2XianJia;
+	float pre2XianJia; //  ’≈Ãº€
 	float pre2KaiPan;
 	float pre2ZhangFu;
+
+	float pre3XianJia;
+	float pre3KaiPan;
+	float pre3ZhangFu;
 
 	float zongLiuRuBiZuoRiZongJinE;
 	float zuoRiKaiPanZhangFu;
@@ -542,6 +546,10 @@ struct PROPERTY_t
 		pre2XianJia = 0.0;
 		pre2KaiPan = 0.0;
 		pre2ZhangFu = 0.0;
+
+		pre3XianJia = 0.0;
+		pre3KaiPan = 0.0;
+		pre3ZhangFu = 0.0;
 
 		limitVsDealJingJia = 0.0;
 		limitVsCirculateJingJia = 0.0;

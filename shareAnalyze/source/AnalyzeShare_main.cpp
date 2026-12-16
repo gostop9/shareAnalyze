@@ -177,12 +177,15 @@ void main()
 	char data4Pre[20];
 	char dataPreJingJiaFileName[100];
 	char dataPre2JingJiaFileName[100];
+	char dataPre3JingJiaFileName[100];
 	memset(date, 0, sizeof(date));
 	memset(path, 0, sizeof(path));
 	memset(dataPre, 0, sizeof(dataPre));
 	memset(data2Pre, 0, sizeof(data2Pre));
+	memset(data3Pre, 0, sizeof(data3Pre));
 	memset(dataPreJingJiaFileName, 0, sizeof(dataPreJingJiaFileName));
 	memset(dataPre2JingJiaFileName, 0, sizeof(dataPre2JingJiaFileName));
+	memset(dataPre3JingJiaFileName, 0, sizeof(dataPre3JingJiaFileName));
 	int fileIndex, ddeSelectCount, zijinSelectCount, zhuliSelectCount;
 
 	int itemNum = 0;
@@ -269,7 +272,7 @@ void main()
 	else
 	{
 		// 连续分析时如果保存文件会很大
-		rstFp = fopen(resultFileName, "w");
+		rstFp = fopen(resultFileName, "at+");//w
 		ztfpFlag = 1;
 	}
 	if (NULL == rstFp)
@@ -297,6 +300,7 @@ void main()
 	vector<vector<PROPERTY_t>> propertyVecJingLiuRu;
 	vector<ZHANGFU_t> preJingJiazhangfu;
 	vector<ZHANGFU_t> pre2JingJiazhangfu;
+	vector<ZHANGFU_t> pre3JingJiazhangfu;
 
 	int fileSize = (fileIndex > 1) ? fileIndex : 1;
 	dde.resize(fileSize);
@@ -345,6 +349,12 @@ void main()
 		strcat(dataPre2JingJiaFileName, data2Pre);
 		strcat(dataPre2JingJiaFileName, ".txt");
 
+		//增加前3日竞价文件读取，比较连板股的竞价金额
+		strcpy(dataPre3JingJiaFileName, path);
+		strcat(dataPre3JingJiaFileName, "zhangfu_");
+		strcat(dataPre3JingJiaFileName, data3Pre);
+		strcat(dataPre3JingJiaFileName, ".txt");
+
 		readGuBenFile(guBenFileName, guBenVec);
 
 		memset(zhangtingFileNameToday, 0, sizeof(zhangtingFileNameToday));
@@ -385,6 +395,7 @@ void main()
 			readZhangfuFile(zhangfuFileName, zhangfu[0]);
 			readZhangfuFile(dataPreJingJiaFileName, preJingJiazhangfu);
 			readZhangfuFile(dataPre2JingJiaFileName, pre2JingJiazhangfu);
+			readZhangfuFile(dataPre3JingJiaFileName, pre3JingJiazhangfu);
 		}
 
 		//if (20210831 > cnt_int)
@@ -531,6 +542,41 @@ void main()
 						proIter->pre2XianJia = zfIter->xianJia;
 						proIter->pre2KaiPan = zfIter->kaiPan;
 						proIter->pre2ZhangFu = zfIter->zhangFu;
+						break;
+					}
+					++zfIter;
+				}
+				++proIter;
+			}
+		}
+
+		// 提取前3交易日的开盘价和收盘价		
+		if (0 < pre3JingJiazhangfu.size())
+		{
+			vector<PROPERTY_t>::iterator proIter = propertyV[vecIndex].begin();
+			while (proIter != propertyV[vecIndex].end())
+			{
+				vector<ZHANGFU_t>::iterator zfIter = pre3JingJiazhangfu.begin();
+				while (zfIter != pre3JingJiazhangfu.end())
+				{
+					char codeTemp[10];
+					memset(codeTemp, 0, sizeof(codeTemp));
+
+					if (6 == strlen(zfIter->code))
+					{
+						char* pCode = proIter->code;
+						strncpy(codeTemp, &pCode[2], 6);
+					}
+					else
+					{
+						strcpy(codeTemp, proIter->code);
+					}
+
+					if (0 == strcmp(codeTemp, zfIter->code))
+					{
+						proIter->pre3XianJia = zfIter->xianJia;
+						proIter->pre3KaiPan = zfIter->kaiPan;
+						proIter->pre3ZhangFu = zfIter->zhangFu;
 						break;
 					}
 					++zfIter;
@@ -723,7 +769,7 @@ void main()
 					{
 						continue;
 					}
-				}
+				}				
 
 				// N字板判断，三天前涨停
 				bool zhangTing3PreFlag = false;
@@ -755,16 +801,25 @@ void main()
 				{
 					// 2pre 收涨
 					//if (zhangTing3Pre.maxPrice * 1.1 > analyProty.zuoRiZuiGao)
-					if ((analyProty.pre2XianJia < analyProty.pre2KaiPan) || (zuoRiyiZiBanTFlag) || (analyProty.pre2ZhangFu < 0.01) || (analyProty.zuoRiKaiPanZhangFu < -4.0))
+					if ((analyProty.pre2XianJia < analyProty.pre2KaiPan) || (zuoRiyiZiBanTFlag) || (analyProty.pre2ZhangFu < 0.01) || (analyProty.zuoRiKaiPanZhangFu < -4.0) || (zhangTing3Pre.continueDay >= 6))
 					{
 						continue;
 					}
 				}
 
-				if ((analyProty.zongJinE > 100000 * TENTHOUSAND) && (analyProty.dianDanJinE < 30000)) // 海格通信，湖南黄金，天风证券
+				if ((analyProty.zongJinE > 100000 * TENTHOUSAND) && (analyProty.dianDanJinE < 30000.0)) // 海格通信，湖南黄金，天风证券
 				{
-					continue;
-				}
+					// 常山北明20261203
+					if (zuoRiyiZiBan_Flag && (analyProty.zuoRiZongJinE < (80000.0 * TENTHOUSAND)) && (analyProty.zhangTingBan > 600.0) && (analyProty.continueDay > 4))
+					{
+						std::cout << "今日一字板，成交大于10亿，昨日一字板，" << analyProty.name << std::endl;
+						fprintf(rstFp, "今日一字板，成交大于10亿，昨日一字板，%s\n", analyProty.name);
+					}
+					else 
+					{
+						continue;
+					}
+				}				
 
 				/*if (analyProty.continueDay >= 3)
 				{
@@ -860,6 +915,7 @@ void main()
 					}
 					bool zhangTing3PreFlag = false;
 					bool zhangTingYiZi3PreFlag = false;
+					bool zhangTingYiZiT3PreFlag = false;
 					for (int ztPreIdx = 0; ztPreIdx < zhangTingVec3Pre.size(); ztPreIdx++)
 					{
 						string zt3Code = zhangTingVec3Pre[ztPreIdx].code;
@@ -869,6 +925,7 @@ void main()
 						{
 							zhangTing3PreFlag = true;
 							zhangTingYiZi3PreFlag = zhangTingYiZiBanJudge(zhangTingVec3Pre[ztPreIdx]);
+							zhangTingYiZiT3PreFlag = zhangTingYiZiBanTbanJudge(zhangTingVec2Pre[ztPreIdx]);
 							break;
 						}
 					}
@@ -896,22 +953,62 @@ void main()
 					}
 					if (zhangTingYiZiPreFlag && zhangTingYiZi2PreFlag && (!jinRiYiZiBanFlag) && (analyProty.continueDay == 2) && (28000.0 * TENTHOUSAND < analyProty.zongJinE) && (analyProty.dianDanJinE < 5900.0))
 					{
-						std::cout << "连续两个一字,  %s\n" << analyProty.name << std::endl;
-						fprintf(rstFp, "连续两个一字， %s\n", analyProty.name);
+						std::cout << "连续两个一字, 今日非一字成交大于2.8亿，" << analyProty.name << std::endl;
+						fprintf(rstFp, "连续两个一字， 今日非一字成交大于2.8亿，%s\n", analyProty.name);
 						continue; // 东风股份20241113
 					}
 					// 华东重机20261119
-					if (zhangTingYiZiPreFlag && zhangTingYiZi2PreFlag && (analyProty.continueDay > 3) && (40000.0 * TENTHOUSAND < analyProty.zongJinE) && (analyProty.zongJinE / analyProty.ziYouLiuTongShiZhi > 0.05) && (analyProty.dianDanJinE < 20000.0))
+					if (zhangTingYiZiPreFlag && zhangTingYiZi2PreFlag && (!zhangTingYiZi3PreFlag) && (analyProty.continueDay > 3) && (analyProty.continueDay < 6) && (40000.0 * TENTHOUSAND < analyProty.zongJinE) && (analyProty.zongJinE / analyProty.ziYouLiuTongShiZhi > 0.05) && (analyProty.zhangTingBan < 300.0))
 					{
-						std::cout << "连续两个一字, 大成交  %s\n" << analyProty.name << std::endl;
-						fprintf(rstFp, "连续两个一字，大成交  %s\n", analyProty.name);
+						std::cout << "连续两个一字, 大成交4亿， 四五板， " << analyProty.name << std::endl;
+						fprintf(rstFp, "连续两个一字，大成交4亿， 四五板， %s\n", analyProty.name);
+						continue;
+					}
+					// 鑫科材料20220720 dianDanJinE < 4000.0 江南化工20250723
+					if ((!zhangTingYiZiPreFlag) && zhangTingYiZiTPreFlag && (!zhangTingYiZi2PreFlag) && zhangTingYiZiT2PreFlag && (analyProty.continueDay == 2) && (analyProty.dianDanJinE < dianDanBigThreshold))
+					{
+						std::cout << "连续两个T字, 垫单较小， " << analyProty.name << std::endl;
+						fprintf(rstFp, "连续两个T字, 垫单较小， %s\n", analyProty.name);
+						continue;
+					}
+					// 永杉锂业20260507 大业股份20261022
+					if (zhangTingYiZiPreFlag && zhangTingYiZi2PreFlag && (!zhangTingYiZi3PreFlag)&& (!jinRiYiZiBanFlag) && (analyProty.continueDay > 3) && (analyProty.continueDay < 6) && (analyProty.dianDanJinE < dianDanBigThreshold))
+					{
+						std::cout << "四五板连续两个一字,垫单小于7000，" << analyProty.name << std::endl;
+						fprintf(rstFp, "四五板连续两个一字，垫单小于7000， %s\n", analyProty.name);
 						continue;
 					}
 					if (zhangTingYiZiPreFlag && zhangTingYiZi2PreFlag && (jinRiYiZiBanFlag) && (analyProty.continueDay == 2) && (60000.0 * TENTHOUSAND < analyProty.zongJinE) && (analyProty.zhangTingBan < 240.0))
 					{
-						std::cout << "连续三个一字，大成交,  %s\n" << analyProty.name << std::endl;
-						fprintf(rstFp, "连续三个一字，大成交， %s\n", analyProty.name);
+						std::cout << "连续两个一字，今日一字，大成交6亿, " << analyProty.name << std::endl;
+						fprintf(rstFp, "连续两个一字，今日一字，大成交6亿， %s\n", analyProty.name);
 						continue; // 东华软件20241113
+					}
+					if (zhangTingYiZiPreFlag && zhangTingYiZi2PreFlag && (jinRiYiZiBanFlag) && (analyProty.continueDay == 2) && (analyProty.zhangTingBan < 200.0) && (analyProty.dianDanJinE < dianDanBigThreshold) && (std::strstr(analyProty.limitReason, "重组") == nullptr))
+					{
+						std::cout << "连续两个一字，重组股, " << analyProty.name << std::endl;
+						fprintf(rstFp, "连续两个一字，重组股， %s\n", analyProty.name);
+						continue; //中化装备20250731 金科股份20260706
+					}
+					if (zhangTingYiZiPreFlag && zhangTingYiZi2PreFlag && zhangTingYiZi3PreFlag && (jinRiYiZiBanFlag) && (analyProty.continueDay == 3) && (analyProty.zhangTingBan < 200.0) && (analyProty.dianDanJinE < dianDanBigThreshold) && (std::strstr(analyProty.limitReason, "重组") == nullptr))
+					{
+						std::cout << "连续三个一字，重组股, " << analyProty.name << std::endl;
+						fprintf(rstFp, "连续三个一字，重组股， %s\n", analyProty.name);
+						continue; //云维股份20241226
+					}
+					if (zhangTingYiZiPreFlag && zhangTingYiZi2PreFlag && zhangTingYiZi3PreFlag && (analyProty.continueDay == 3) && (dianDanBigThreshold > analyProty.dianDanJinE) && (std::strstr(analyProty.limitReason, "业绩") == nullptr))
+					{
+						// 克来机电20261126  (analyProty.continueDay <= 5) 华脉科技20230303
+						std::cout << "连续三个一字，垫单小, " << analyProty.name << std::endl;
+						fprintf(rstFp, "连续三个一字，垫单小， %s\n", analyProty.name);
+						continue;
+					}
+					if (zhangTingYiZiPreFlag && zhangTingYiZi2PreFlag && zhangTingYiZi3PreFlag && (analyProty.continueDay == 4) && (analyProty.zongJinE / analyProty.ziYouLiuTongShiZhi > 0.09) && (std::strstr(analyProty.limitReason, "业绩") == nullptr))
+					{
+						// 华脉科技20230303
+						std::cout << "四板连续三个一字，垫单小, " << analyProty.name << std::endl;
+						fprintf(rstFp, "四板连续三个一字，垫单小， %s\n", analyProty.name);
+						continue;
 					}
 					if (zhangTingYiZiPreFlag && zhangTingYiZi2PreFlag && (analyProty.continueDay >= 3) && 
 						((analyProty.dianDanJinE < 1800.0) || (analyProty.weiBi < -72.0) || (analyProty.zhangFu < 5.0)))
@@ -935,6 +1032,8 @@ void main()
 						((29099.0 * TENTHOUSAND < analyProty.zongJinE) && (analyProty.dianDanJinE < 5000.0) && (!jinRiYiZiBanFlag))
 						)
 					{
+						std::cout << "连续三个一字，成交大于2.9亿，今日非一字, " << analyProty.name << std::endl;
+						fprintf(rstFp, "连续三个一字，成交大于2.9亿，今日非一字, %s\n", analyProty.name);
 						continue; // 高乐股份 三峡新材 博云新材
 					}
 					//if ((analyProty.zuoRiKaiPanZhangFu > 8.9) && zhangTingYiZi2PreFlag && jinRiYiZiBanFlag && (analyProty.continueDay >= 3) && (analyProty.dianDanJinE < 5900.0) && (analyProty.zhangTingBan < 50.0))
@@ -954,14 +1053,55 @@ void main()
 						continue;
 					}
 
-					// 大豪科技2030830
+					// 大豪科技20230830 dianDanJinE < 3000.0 儒意电影20260717
 					if ((analyProty.zuoRiKaiPanZhangFu > 5.0) && (analyProty.pre2KaiPan > (analyProty.pre2XianJia / (1.1 * 0.955))) && (analyProty.continueDay == 2) &&
-						(!zhangTingYiZiTPreFlag) && (!zhangTingYiZiT2PreFlag) && (analyProty.dianDanJinE < 3000.0))
+						(!zhangTingYiZiTPreFlag) && (!zhangTingYiZiT2PreFlag) && (analyProty.dianDanJinE < 5000.0))
 					{
 						std::cout << "二板连续两个高开, " << analyProty.name << std::endl;
 						fprintf(rstFp, "二板连续两个高开， %s\n", analyProty.name);
 						continue;
 					}
+
+					// 福龙马20241227
+					if (zuoRiyiZiBan_Flag && (analyProty.pre2KaiPan > (analyProty.pre2XianJia / 1.1 * 1.09)) && (!zhangTingYiZiT2PreFlag) && (analyProty.continueDay == 3) &&
+						(analyProty.pre3KaiPan > (analyProty.pre3XianJia / 1.1 * 1.05)) && (!zhangTingYiZiT3PreFlag) &&
+						(!jinRiYiZiBanFlag) && (analyProty.dianDanJinE < dianDanBigThreshold)
+						)
+					{
+						std::cout << "三板连续高开, " << analyProty.name << std::endl;
+						fprintf(rstFp, "三板连续高开， %s\n", analyProty.name);
+						continue;
+					}
+
+					// 远东传动20250321 青山纸业20250911
+					if ((analyProty.zuoRiKaiPanZhangFu > 5.5) && (!zhangTingYiZiTPreFlag) && (jinRiYiZiBanFlag) && (analyProty.continueDay == 2) &&
+						(28000.0 * TENTHOUSAND < analyProty.zongJinE) && (analyProty.zhangTingBan < 200.0) && (analyProty.preJingJiaZongJinE > jingJiaJinEThreshould)
+						)
+					{
+						std::cout << "二板高开一字放量, " << analyProty.name << std::endl;
+						fprintf(rstFp, "二板高开一字放量， %s\n", analyProty.name);
+						continue;
+					}
+
+					// 通达股份20250519
+					if ((analyProty.zuoRiKaiPanZhangFu > 7.0) && (!zhangTingYiZiTPreFlag) && (jinRiYiZiBanFlag) && (analyProty.continueDay == 2) && (analyProty.dianDanJinE < dianDanBigThreshold) &&
+						(jingJiaJinEThreshould > analyProty.zongJinE) && (7000.0 * TENTHOUSAND < analyProty.zongJinE) && (analyProty.zhangTingBan < 280.0) && (analyProty.preJingJiaZongJinE > jingJiaJinEThreshould)
+						)
+					{
+						std::cout << "二进三，昨日开盘涨幅大于7，且小于9，今日一字， %s\n" << analyProty.name << std::endl;
+						fprintf(rstFp, "二进三，昨日开盘涨幅大于7，且小于9，今日一字， %s\n", analyProty.name);
+						continue;
+					}
+
+					// 达华智能20250321 山子高科20241107
+					/*if ((analyProty.zuoRiKaiPanZhangFu > 5.0) && (!zhangTingYiZiTPreFlag) && (jinRiYiZiBanFlag) && (analyProty.continueDay == 2) &&
+						(jingJiaJinEThreshould < analyProty.zongJinE) && (analyProty.zhangTingBan < 45.0) && (analyProty.preJingJiaZongJinE > jingJiaJinEThreshould)
+						)
+					{
+						std::cout << "二板高开一字小封单, " << analyProty.name << std::endl;
+						fprintf(rstFp, "二板高开一字小封单， %s\n", analyProty.name);
+						continue;
+					}*/
 
 					// 广百股份20261117
 					if ((analyProty.zuoRiKaiPanZhangFu > 9.0) && (analyProty.zhangFu > 9.0) && (analyProty.continueDay > 2) &&
@@ -1005,9 +1145,10 @@ void main()
 						continue;
 					}
 
-					// 基蛋生物20260319
-					if ((!zhangTingYiZiPreFlag) && (!zhangTingYiZi2PreFlag) && (analyProty.continueDay == 2) &&
-						(analyProty.zhangFu < 9.0) && (analyProty.zhangFu > 6.0) && (analyProty.dianDanJinE < 4700.0) && (analyProty.guXingPingFen < 35.0))
+					// 基蛋生物20260319 众泰汽车
+					if ((!zhangTingYiZiTPreFlag) && (!zhangTingYiZi2PreFlag) && (analyProty.continueDay == 2) && (analyProty.zuoRiZongJinE < (50000.0 * TENTHOUSAND)) &&
+						(analyProty.zhangFu < 9.0) && (analyProty.zhangFu > 6.0) && (analyProty.dianDanJinE < 3500.0)// && (analyProty.guXingPingFen < 35.0) // && (analyProty.dianDanJinE < 4700.0)
+						)
 					{
 						continue;
 					}
@@ -1058,6 +1199,33 @@ void main()
 						continue;
 					}
 
+					// 粤传媒20241219
+					if (zhangTing4PreFlag && (zhangTingYiZi4Pre_continueDay >= 2) && (!zhangTing3PreFlag) && (analyProty.continueDay >= 2) &&
+						 (!dianDanBig_chengJiaoBig_flag))
+					{
+						continue;
+					}
+
+					// 瑞斯康达20241219
+					//bool dianDanBig_chengJiaoBig_flag = (jingJiaJinEThreshould < analyProty.zongJinE) && (analyProty.dianDanJinE > dianDanBigThreshold);
+					if (zhangTing4PreFlag && (zhangTingYiZi4Pre_continueDay >= 1) && (!zhangTing3PreFlag) && (analyProty.continueDay >= 2) &&
+						((!jinRiYiZiBanFlag) || (analyProty.dianDanJinE < 4000.0))
+						)
+					{
+						// 金开新能20260310 
+						if (zhangTingYiZiPreFlag && (analyProty.zuoRiZongJinE < (30000.0 * TENTHOUSAND)) && (analyProty.dianDanJinE > 4000.0))
+						{
+							std::cout << "反包二板，昨日一字 " << analyProty.name << std::endl;
+							fprintf(rstFp, "反包二板，昨日一字， %s\n", analyProty.name);
+						}
+						else
+						{
+							std::cout << "反包二板， " << analyProty.name << std::endl;
+							fprintf(rstFp, "反包二板， %s\n", analyProty.name);
+							continue;
+						}
+					}
+
 					// 潞化科技20260316  三佳科技20260527  山河智能20250724
 					if (zhangTingYiZiTPreFlag && (analyProty.zuoRiKaiPanZhangTing < 970.0 * TENTHOUSAND) && (analyProty.continueDay < 4) &&
 						(!jinRiYiZiBanFlag) && (analyProty.zhangFu < 8.8) && (analyProty.zhangFu > 7.0) && (analyProty.dianDanJinE < 2600.0))
@@ -1088,12 +1256,85 @@ void main()
 
 				// bool dianDanBig_chengJiaoBig_flag = (jingJiaJinEThreshould < analyProty.zongJinE) && (analyProty.dianDanJinE > dianDanBigThreshold);
 				
+				//昨日非一字或T字的首板，成交需大于2亿
+				if (
+					(!zuoRiyiZiBanTFlag) && (cnt_int > 20220101) && (analyProty.zuoRiZongJinE < (23000.0 * TENTHOUSAND)) && (analyProty.dianDanJinE < 2000.0) && (analyProty.weiBi < -30.0) && (analyProty.continueDay == 1) && (analyProty.zhangTingBan < 90.0)
+					)
+				{
+					std::cout << "首板成交额低， " << analyProty.name << std::endl;
+					fprintf(rstFp, "首板成交额低， %s\n", analyProty.name);
+					//continue;
+				}
+				if (
+					(!zuoRiyiZiBanTFlag) && (cnt_int > 20220101) && (analyProty.zuoRiZongJinE < (50000.0 * TENTHOUSAND)) && (analyProty.zuoRiZongJinE / analyProty.zongJinE < 5.5) && (analyProty.zhangTingBan < 85.0)
+					&& (analyProty.dianDanJinE < 2000.0) && (analyProty.weiBi < -30.0) && (analyProty.continueDay > 1)
+					)
+				{
+					// 众泰汽车20260910  光洋股份20231028
+					std::cout << "二板及以上成交额低， " << analyProty.name << std::endl;
+					fprintf(rstFp, "二板及以上成交额低， %s\n", analyProty.name);
+					continue;
+				}
+
+				if (
+					(!zuoRiyiZiBanTFlag) && (analyProty.zuoRiKaiPanZhangFu > 7.0) && jinRiYiZiBanFlag && (cnt_int > 20220101) && 
+					(analyProty.zuoRiZongJinE < (50000.0 * TENTHOUSAND)) && (analyProty.zuoRiZongJinE / analyProty.zongJinE < 5.5) && (analyProty.zhangTingBan < 85.0)
+					&& (analyProty.dianDanJinE < dianDanBigThreshold) && (analyProty.continueDay > 1)
+					)
+				{
+					// 远达环保20241111 zhangTingBan < 140.0  美丽云20260722
+					std::cout << "二板及以上一字板，昨日成交额低且高开， " << analyProty.name << std::endl;
+					fprintf(rstFp, "二板及以上一字板，昨日成交额低且高开， %s\n", analyProty.name);
+					continue;
+				}
+
+				if (
+					(!zuoRiyiZiBanTFlag) && (cnt_int > 20220101) && (analyProty.zuoRiZongJinE < (50000.0 * TENTHOUSAND)) && (analyProty.zuoRiZongJinE / analyProty.zongJinE < 7.0) && (analyProty.zhangTingBan < 85.0)
+					&& (analyProty.dianDanJinE < 3500.0) && (analyProty.continueDay > 3)
+					)
+				{
+					// 双成药业20250418
+					std::cout << "四板及以上成交额低， " << analyProty.name << std::endl;
+					fprintf(rstFp, "四板及以上成交额低， %s\n", analyProty.name);
+					continue;
+				}
 				
 				// 首板昨日开盘小于-4
 				if ((analyProty.zuoRiKaiPanZhangFu < -4.0) && (analyProty.continueDay == 1) &&
 					(!jinRiYiZiBanFlag) && (!dianDanBig_chengJiaoBig_flag) && (analyProty.zhangFu < 8.0)
 					)
 				{
+					std::cout << "首板昨日开盘小于-4， " << analyProty.name << std::endl;
+					fprintf(rstFp, "首板昨日开盘小于-4， %s\n", analyProty.name);
+					continue;
+				}
+
+				// 京粮控股20260902
+				if ((analyProty.zongJinE > analyProty.dianDanJinE * 6.0 * TENTHOUSAND) && (analyProty.continueDay == 1) &&
+					(!jinRiYiZiBanFlag) && (analyProty.dianDanJinE < 1800.0) && (analyProty.zhangFu > 9.0)
+					)
+				{
+					std::cout << "首板成交是垫单的6倍以上， " << analyProty.name << std::endl;
+					fprintf(rstFp, "首板成交是垫单的6倍以上， %s\n", analyProty.name);
+					continue;
+				}
+
+				// 云鼎科技20261214
+				if ((analyProty.zongJinE > analyProty.dianDanJinE * 6.0 * TENTHOUSAND) && (analyProty.continueDay == 1) && (analyProty.limitOpenCount > 3) &&
+					(!jinRiYiZiBanFlag) && (analyProty.dianDanJinE < 2500.0) && (analyProty.zhangFu > 9.0)
+					)
+				{
+					std::cout << "首板成交是垫单的6倍以上， " << analyProty.name << std::endl;
+					fprintf(rstFp, "首板成交是垫单的6倍以上， %s\n", analyProty.name);
+					continue;
+				}
+				// 可川科技20260513 锌业股份20260623
+				if (zuoRiyiZiBan_Flag && (analyProty.zongJinE > jingJiaJinEThreshould) && (analyProty.continueDay == 1) && (analyProty.zuoRiZongJinE > (15000.0 * TENTHOUSAND)) &&
+					(jinRiYiZiBanFlag) && (analyProty.dianDanJinE < 4500.0) && (analyProty.zhangTingBan < 120.0)
+					)
+				{
+					std::cout << "首板一字成交大，今日一字封单小， " << analyProty.name << std::endl;
+					fprintf(rstFp, "首板一字成交大，今日一字封单小， %s\n", analyProty.name);
 					continue;
 				}
 
@@ -1183,6 +1424,15 @@ void main()
 				{
 					continue;
 				}
+
+				// 金龙汽车20240814
+				if (((analyProty.zuoRiZhenFu - analyProty.zuoRiZhangFu) > 9.0) && (analyProty.continueDay == 1) && (analyProty.zuoRiKaiPanZhangFu > -3.5)) //九阳股份20261118
+				{
+					std::cout << "首板振幅大于19，且昨日开盘较高，" << analyProty.name << std::endl;
+					fprintf(rstFp, "首板振幅大于19，且昨日开盘较高， %s\n", analyProty.name);
+					continue;
+				}
+
 				if (zuoRiLimitUpMoney > analyProty.limitUpMoney)
 				{
 					continue;
@@ -1259,11 +1509,12 @@ void main()
 				// 7板，大成交大垫单
 				//if ((!zuoRiyiZiBanTFlag) && (analyProty.continueDay >= 7) && ((analyProty.dianDanJinE < dianDanBigThreshold) || (jingJiaJinEThreshould > analyProty.zongJinE))) // 津药药业
 				//if ((analyProty.continueDay >= 7) && (!jinRiYiZiBanFlag) && ((analyProty.dianDanJinE < dianDanBigThreshold) || (jingJiaJinEThreshould > analyProty.zongJinE))) // 津药药业
-				if ((analyProty.continueDay >= 7) && (!jinRiYiZiBanFlag) && ((analyProty.dianDanJinE < 4900.0) || (6700 * TENTHOUSAND > analyProty.zongJinE) || (analyProty.weiBi < -45.0))) // 津药药业20260408
+				if ((analyProty.continueDay >= 7) && (!jinRiYiZiBanFlag) && (!zuoRiyiZiBan_Flag) && ((analyProty.dianDanJinE < 4900.0) || (6700 * TENTHOUSAND > analyProty.zongJinE) || (analyProty.weiBi < -45.0))) // 津药药业20260408
 				{
+					// 西藏旅游20250730
 					continue; // 圣龙股份  科森科技20240905
 				}
-				if((analyProty.continueDay >= 7) && jinRiYiZiBanFlag && (analyProty.zhangTingBan < 59.9)) //合富中国
+				if((analyProty.continueDay >= 7) && jinRiYiZiBanFlag && (analyProty.zhangTingBan < 59.9)) //合富中国20251106
 				{
 					continue;
 				}
@@ -1276,6 +1527,22 @@ void main()
 					continue; // 日久光电 龙头股份 华电辽能 日出东方20241118
 				}
 
+				if (
+					((analyProty.continueDay == 1) && (analyProty.zuoRiKaiPanZhangFu > 5.0) && (analyProty.zuoRiKaiPanZhangFu < 10.0) && (!zuoRiyiZiBan_Flag) && (analyProty.zuoRiZhangFu > 15.0) &&
+						(!jinRiYiZiBanFlag) && (analyProty.zhangFu > 15.0) && (!dianDanBig_chengJiaoBig_flag)) // 创业板
+					)
+				{
+					continue; // 中威电子20240605 广生堂20240813
+				}
+
+				if (
+					((analyProty.continueDay == 1) && (!zuoRiyiZiBan_Flag) && (analyProty.zuoRiZhangFu > 15.0) &&
+						(!jinRiYiZiBanFlag) && (analyProty.zhangFu > 15.0) && (!dianDanBig_chengJiaoBig_flag) && (analyProty.weiBi > 50.0)) // 创业板
+					)
+				{
+					continue; // 斯菱股份20240603 联合化学20261118
+				}
+
 				for (int ztPreIdx = 0; ztPreIdx < zhangTingVecPre.size(); ztPreIdx++)
 				{
 					string ztCode = zhangTingVecPre[ztPreIdx].code;
@@ -1284,8 +1551,8 @@ void main()
 					if ((index != string::npos)
 						&& (((analyProty.zuoRiZhenFu - analyProty.zuoRiZhangFu) < zhenFuChaThreshould) || // 昨日连板最低点-5左右
 							(((analyProty.continueDay == 1) //|| (analyProty.zuoRiKaiPanZhangFu < 4.5)
-								|| ((analyProty.dianDanJinE > dianDanBigThreshold) && (jingJiaJinEThreshould < analyProty.zongJinE)))) 
-							&& ((analyProty.zuoRiZhenFu - analyProty.zuoRiZhangFu) < 9.0)) 
+								|| ((analyProty.dianDanJinE > dianDanBigThreshold) && (jingJiaJinEThreshould < analyProty.zongJinE)))))
+							//&& ((analyProty.zuoRiZhenFu - analyProty.zuoRiZhangFu) < 9.0)) //九阳股份20261118
 						)
 						//if (!strcmp(zhangTingVecPre[ztPreIdx].code, indCode.c_str()))
 					{
@@ -1353,7 +1620,7 @@ void main()
 							(!(zuoRiyiZiBanTFlag && (analyProty.continueDay == 1)) || bigDeal_and_Diandan) && // 一进二首板非一字或T字
 							(!((analyProty.zuoRiKaiPanZhangFu > shouBanZhangFuMin) && (analyProty.zuoRiKaiPanZhangFu < shouBanZhangFuMax) && (analyProty.zhangFu < shouBan34ZfMax) && (analyProty.continueDay == 1)) || bigDeal_and_Diandan) && // 一进二，前一日开盘涨幅区间排除[3,4]，涨幅小于8.99
 							
-							((!yi2er_34_flag) || bigDeal_and_Diandan) &&																																																					//(!(zuoRiyiZiBan_Flag && (analyProty.continueDay == 2) && ((jingJiaJinEThreshould > analyProty.zongJinE) || (analyProty.dianDanJinE < dianDanBigThreshold))) || bigDeal_and_Diandan) && // 二进三，二板非一字
+							((!yi2er_34_flag) || bigDeal_and_Diandan) && //(!(zuoRiyiZiBan_Flag && (analyProty.continueDay == 2) && ((jingJiaJinEThreshould > analyProty.zongJinE) || (analyProty.dianDanJinE < dianDanBigThreshold))) || bigDeal_and_Diandan) && // 二进三，二板非一字
 							(((!dianDanBig_2YiziTo3_flag && (analyProty.weiBi < 20.0))) || bigDeal_and_Diandan || dianDanBig_dealBig_2YiziTo3_flag) && // 二进三，二板非一字
 							((analyProty.zhangFu > analyProty.zuoRiKaiPanZhangFu)
 								|| (jinRiYiZiBanFlag)
@@ -1464,18 +1731,28 @@ void main()
 
 
 						bool yizi_bigChengJiao_bigZhangTing_flag = false;
-						if(jinRiYiZiBanFlag &&
+						if (jinRiYiZiBanFlag &&
+							//(analyProty.zuoRiZongJinE > 350.0 * ONE_MILLION) && //400.0
 							(analyProty.dianDanJinE > -200.0) &&
-							(analyProty.zongJinE > 8500.0 * TENTHOUSAND) && (analyProty.zongJinE < 19000.0 * TENTHOUSAND) &&
+							(analyProty.zongJinE > 8500.0 * TENTHOUSAND) && //7500.0
+							(analyProty.zongJinE < 19000.0 * TENTHOUSAND) &&
 							(analyProty.zhangTingBan > 220.0) &&
 							(analyProty.zhangTingBan < 450.0) &&
-							((analyProty.zhangTingBan * ONE_MILLION) / analyProty.zongJinE < 5.8)&&
+							((analyProty.zhangTingBan * ONE_MILLION) / analyProty.zongJinE < 5.8) &&
 							(((analyProty.continueDay == 1) && (analyProty.zuoRiKaiPanZhangFu < 5.9)) ||
 								(analyProty.continueDay > 1) || (zuoRiyiZiBan_Flag))
 							)
 						{
-							// 和远气体
-							yizi_bigChengJiao_bigZhangTing_flag = true;
+							if ((analyProty.continueDay > 2) && (analyProty.dianDanJinE < dianDanThreshold))
+							{
+								// 北化股份20250723
+								yizi_bigChengJiao_bigZhangTing_flag = false;
+							}
+							else
+							{
+								// 和远气体20260611    恒宝股份20261204
+								yizi_bigChengJiao_bigZhangTing_flag = true;
+							}
 						}
 
 						bool yizi_erBan_bigLiuRu_flag = false;

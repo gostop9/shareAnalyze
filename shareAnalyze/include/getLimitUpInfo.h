@@ -172,7 +172,11 @@ namespace GETLIMITUPINFO
 
 				pre2XianJia = p.pre2XianJia;
 				pre2KaiPan = p.pre2KaiPan;
-				pre2ZhangFu = p.pre2ZhangFu;				
+				pre2ZhangFu = p.pre2ZhangFu;
+
+				pre3XianJia = p.pre3XianJia;
+				pre3KaiPan = p.pre3KaiPan;
+				pre3ZhangFu = p.pre3ZhangFu;
 
 				limitVsDealJingJia = p.limitVsDealJingJia;
 				limitVsCirculateJingJia = p.limitVsCirculateJingJia;

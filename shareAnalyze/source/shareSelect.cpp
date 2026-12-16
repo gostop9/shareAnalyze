@@ -1018,7 +1018,7 @@ int shareFuseSelect(int &fileIndex, PROPERTY_t &property, vector<vector<PROPERTY
 
 void shareSelectPrint(FILE *fp, PROPERTY_t &property, vector<PROPERTY_t> &propertyPre)
 {
-	return;
+	//return;
 	float daDanJinBiLiuTong = property.daDanJinBiLiuTong * BI_LIUTONG;
 	float zhongDanJinBiLiuTong = property.zhongDanJinBiLiuTong * BI_LIUTONG;
 	float zhongXiaoDanJinBiLiuTong = property.zhongXiaoDanJinBiLiuTong * BI_LIUTONG;
